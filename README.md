@@ -57,6 +57,28 @@ Installation can be done using [HACS](https://hacs.xyz/) by [adding a custom rep
 1. Restart Home Assistant
 1. In the HA UI go to "Configuration" -> "Integrations" click "+" and search for "Hunter Douglas PowerView (BLE)"
 
+## Dashboard card for top-down/bottom-up shades
+Top-down/bottom-up shades are exposed as two cover entities, one per rail. The integration ships a dashboard card that shows both rails in a window drawing: drag a rail to move it, or use the raise / stop / lower buttons next to the drawing. The card is loaded automatically, no extra resource needs to be added. Search for "PowerView Top-Down/Bottom-Up" in the card picker or add it in YAML:
+
+```yaml
+type: custom:powerview-tdbu-card
+bottom_entity: cover.xxx_bottom_rail
+top_entity: cover.xxx_top_rail
+```
+
+Key | Required | Default | Description
+-- | -- | -- | --
+`bottom_entity` | yes | | cover entity of the bottom rail
+`top_entity` | yes | | cover entity of the top rail
+`name` | no | device name | title shown in the card header
+`invert_bottom` | no | `false` | flip the direction of the bottom rail in the drawing
+`invert_top` | no | `false` | flip the direction of the top rail in the drawing
+
+The card assumes bottom rail 0% = at the sill, 100% = at the top, and top rail 0% = at the top, 100% = at the sill. If a rail moves the wrong way in the drawing, set the matching `invert_*` option.
+
+> [!NOTE]
+> After updating the integration, refresh the browser (or clear the app cache in the companion app) if the dashboard still shows the old card.
+
 
 ## Outlook
 - Add support for encryption

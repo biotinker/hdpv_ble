@@ -4,19 +4,43 @@
 @license: Apache-2.0 license
 """
 
+from pathlib import Path
+from typing import Final
+
 from bleak.exc import BleakError
 from homeassistant.components.bluetooth import async_ble_device_from_address
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN, LOGGER
 from .coordinator import PVCoordinator
 
 PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.COVER, Platform.SENSOR]
+CONFIG_SCHEMA: Final = cv.config_entry_only_config_schema(DOMAIN)
+
+# bundled Lovelace card (www/powerview-tdbu-card.js)
+URL_BASE: Final[str] = f"/{DOMAIN}"
+CARD_FILENAME: Final[str] = "powerview-tdbu-card.js"
 
 type ConfigEntryType = ConfigEntry[PVCoordinator]
+
+
+async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
+    """Serve the bundled dashboard card and load it in the frontend."""
+    integration = await async_get_integration(hass, DOMAIN)
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(URL_BASE, str(Path(__file__).parent / "www"), False)]
+    )
+    add_extra_js_url(hass, f"{URL_BASE}/{CARD_FILENAME}?v={integration.version}")
+    LOGGER.debug("Registered frontend module %s/%s", URL_BASE, CARD_FILENAME)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntryType) -> bool:

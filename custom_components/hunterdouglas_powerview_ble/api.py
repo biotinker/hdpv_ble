@@ -29,6 +29,9 @@ UUID_DEV_SERVICE: Final[str] = normalize_uuid_str("180a")
 UUID_BAT_SERVICE: Final[str] = normalize_uuid_str("180f")
 
 ATTR_ACTIVITY: Final[str] = "activity"
+ATTR_POSITION2: Final[str] = "position2"  # second (top) rail, 0-100 like pos1
+
+POS_UNCHANGED: Final[int] = 0x8000  # set_position() value: leave field as is
 
 
 SHADE_TYPE: Final[dict[int, str]] = {
@@ -111,7 +114,6 @@ class PowerViewBLE:
         self._data: bytearray = bytearray()
         self._info: PVDeviceInfo = PVDeviceInfo()
         self._cmd_lock: Final = asyncio.Lock()
-        self._cmd_next: tuple[ShadeCmd, bytes]
         self._is_encrypted: bool = False
         self._cipher: Final[Cipher | None] = (
             Cipher(algorithms.AES(home_key), modes.CTR(bytearray(16)))
@@ -144,15 +146,15 @@ class PowerViewBLE:
 
     # general cmd: uint16_t cmd, uint8_t seqID, uint8_t data_len
     async def _cmd(self, cmd: tuple[ShadeCmd, bytes], disconnect: bool = True) -> None:
-        self._cmd_next = cmd
+        # commands run one after another, so that moving both rails of a
+        # top down, bottom up shade at the same time does not drop one of them
         if self._cmd_lock.locked():
             LOGGER.debug("%s: device busy, queuing %s command", self.name, cmd[0])
-            return
 
         async with self._cmd_lock:
             try:
                 await self._connect()
-                cmd_run: tuple[ShadeCmd, bytes] = self._cmd_next
+                cmd_run: tuple[ShadeCmd, bytes] = cmd
                 tx_data: bytes = bytes(
                     int.to_bytes(cmd_run[0].value, 2, byteorder="little")
                     + bytes([self._seqcnt, len(cmd_run[1])])
@@ -187,20 +189,17 @@ class PowerViewBLE:
             LOGGER.debug("not a V2 record!")
             return []
         # Get the last 4 bits of data[4] and shift them 6 places to the left
-        last_4_bits = (data[4] & 0b1111) << 6 
+        last_4_bits = (data[4] & 0b1111) << 6
         # Get the first 6 bits of data[3]
-        first_6_bits = (data[3] >> 2) & 0b111111 
+        first_6_bits = (data[3] >> 2) & 0b111111
         # Combine them into a single integer
         pos = last_4_bits | first_6_bits
-
-        #LOGGER.debug(f"(bin: {data[3]:08b} - {data[4]:08b} - {data[5]:08b})")
-
         pos2: Final[int] = (int(data[5]) << 4) + (int(data[4]) >> 4)
         return [
             (ATTR_CURRENT_POSITION, (pos / 10)),
-            ("position2", pos2 >> 2),
+            (ATTR_POSITION2, ((pos2 >> 2) / 10)),
             ("position3", int(data[6])),
-            (ATTR_CURRENT_TILT_POSITION, ((pos2 >> 2)/10)), # int(data[7])),
+            (ATTR_CURRENT_TILT_POSITION, int(data[7])),  # unverified (types 51/62)
             ("home_id", int.from_bytes(data[0:2], byteorder="little")),
             ("type_id", int.from_bytes(data[2:3])),
             ("is_opening", bool(data[3] & 0x3 == 0x2)),
@@ -214,34 +213,44 @@ class PowerViewBLE:
     # position cmd: uint16_t pos1, uint16_t pos2, uint16_t pos3, uint16_t tilt, uint8_t velocity
     async def set_position(
         self,
-        pos1: int,
+        pos1: int | None = None,
         pos2: int | None = None,
         pos3: int | None = None,
         tilt: int | None = None,
         velocity: int = 0x0,
         disconnect: bool = True,
     ) -> None:
-        """Set position of device."""
-       
-        LOGGER.warn("%s setting position to %i, tilt %i", self.name, pos1, tilt)
+        """Set position of device, fields that are None are left unchanged.
+
+        pos1 and pos2 are in percent, pos3 and tilt are sent as given.
+        """
+        LOGGER.debug(
+            "%s setting position to %s, pos2 %s, pos3 %s, tilt %s",
+            self.name,
+            pos1,
+            pos2,
+            pos3,
+            tilt,
+        )
+
+        def _field(value: int | None, scale: int = 1) -> bytes:
+            return int.to_bytes(
+                value * scale if value is not None else POS_UNCHANGED,
+                2,
+                byteorder="little",
+            )
+
         await self._cmd(
             (
                 ShadeCmd.SET_POSITION,
-                int.to_bytes(pos1*100, 2, byteorder="little")
-                + int.to_bytes(
-                    pos2*100 if pos2 is not None else 0x8000, 2, byteorder="little"
-                )
-                + int.to_bytes(
-                    pos3 if pos3 is not None else 0x8000, 2, byteorder="little"
-                )
-                + int.to_bytes(
-                    tilt if tilt is not None else 0x8000, 2, byteorder="little"
-                )
+                _field(pos1, 100)
+                + _field(pos2, 100)
+                + _field(pos3)
+                + _field(tilt)
                 + int.to_bytes(velocity, 1),
             ),
             disconnect,
         )
-
 
     async def open(self) -> None:
         """Fully open cover."""
