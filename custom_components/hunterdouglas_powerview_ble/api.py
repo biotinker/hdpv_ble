@@ -29,7 +29,7 @@ UUID_DEV_SERVICE: Final[str] = normalize_uuid_str("180a")
 UUID_BAT_SERVICE: Final[str] = normalize_uuid_str("180f")
 
 ATTR_ACTIVITY: Final[str] = "activity"
-ATTR_POSITION2: Final[str] = "position2"  # second (top) rail, 0-100 like pos1
+ATTR_POSITION2: Final[str] = "position2"  # second position field, 0-100 like pos1
 
 POS_UNCHANGED: Final[int] = 0x8000  # set_position() value: leave field as is
 

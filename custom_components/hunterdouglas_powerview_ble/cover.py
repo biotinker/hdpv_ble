@@ -201,14 +201,17 @@ class PowerViewCover(PassiveBluetoothCoordinatorEntity[PVCoordinator], CoverEnti
             LOGGER.error("Failed to stop cover '%s': %s", self.name, err)
 
 
+# Rail mapping observed on a type 8 shade: the first position field is the top
+# rail (0: at the top, 100: lowered to the sill), the second one the bottom rail
+# (0: at the sill, 100: raised to the top). Both are 0 with the shade closed.
 class PowerViewCoverBottomRail(PowerViewCover):
     """Bottom rail of a top down, bottom up shade (type 8)."""
 
     _attr_name = "Bottom rail"
     _unique_id_suffix = CoverDeviceClass.SHADE  # keep ID of former single entity
-    _data_key = ATTR_CURRENT_POSITION
-    _set_arg = "pos1"
-    _inverted = True  # observed on a type 8 shade
+    _data_key = ATTR_POSITION2
+    _set_arg = "pos2"
+    _inverted = False
     _use_adv_motion = False
 
 
@@ -217,9 +220,9 @@ class PowerViewCoverTopRail(PowerViewCover):
 
     _attr_name = "Top rail"
     _unique_id_suffix = "top_rail"
-    _data_key = ATTR_POSITION2
-    _set_arg = "pos2"
-    _inverted = False  # unverified on a real device
+    _data_key = ATTR_CURRENT_POSITION
+    _set_arg = "pos1"
+    _inverted = False
     _use_adv_motion = False
 
 
