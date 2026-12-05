@@ -9,9 +9,13 @@
  *   type: custom:powerview-tdbu-card
  *   bottom_entity: cover.xxx_bottom_rail   (required)
  *   top_entity: cover.xxx_top_rail         (required)
- *   name: Living room                      (optional)
+ *   name: Living room                      (optional, title of the controls card)
  *   invert_bottom: false                   (optional)
  *   invert_top: false                      (optional)
+ *
+ * This card shows only the draggable window drawing. A second card,
+ * custom:powerview-tdbu-controls-card, takes the same config and adds a
+ * title, the position of each rail and raise / stop / lower buttons.
  *
  * Coordinate model: the drawing uses "y" from 0 (top of the glass) to 100
  * (sill). Before inversion, bottom rail position 0 = at the sill, 100 = at the
@@ -24,6 +28,7 @@
  */
 
 const CARD_TAG = "powerview-tdbu-card";
+const CONTROLS_CARD_TAG = "powerview-tdbu-controls-card";
 const INTEGRATION_DOMAIN = "hunterdouglas_powerview_ble";
 
 const PENDING_TIMEOUT_MS = 45000; // keep showing a requested target this long at most
@@ -293,6 +298,16 @@ const STYLE = `
     height: 20px;
     fill: currentColor;
   }
+
+  /* ---- window only variant: the drawing fills the card ---- */
+  ha-card.window-only .header,
+  ha-card.window-only .controls {
+    display: none;
+  }
+  ha-card.window-only .win {
+    flex: 1 1 auto;
+    min-height: 140px;
+  }
 `;
 
 const railControlTemplate = (rail) => `
@@ -309,7 +324,7 @@ const railControlTemplate = (rail) => `
   </div>
 `;
 
-class PowerViewTdbuCard extends HTMLElement {
+class PowerViewTdbuControlsCard extends HTMLElement {
   constructor() {
     super();
     this._config = undefined;
@@ -1047,18 +1062,57 @@ function setStyle(el, prop, value) {
   if (el.style[prop] !== value) el.style[prop] = value;
 }
 
-if (!customElements.get(CARD_TAG)) {
-  customElements.define(CARD_TAG, PowerViewTdbuCard);
+/** The plain card: only the window drawing, no header, percentages or buttons. */
+class PowerViewTdbuCard extends PowerViewTdbuControlsCard {
+  _build() {
+    super._build();
+    this._els.card.classList.add("window-only");
+    this._els.win.setAttribute("role", "group");
+  }
+
+  _render() {
+    super._render();
+    // no visible title, so name the drawing for assistive technology
+    if (this._config && this._els) setAttr(this._els.win, "aria-label", this._name());
+  }
+
+  getGridOptions() {
+    return { columns: 3, rows: 3, min_columns: 2, min_rows: 3 };
+  }
+
+  static getConfigForm() {
+    const form = super.getConfigForm();
+    return { ...form, schema: form.schema.filter((item) => item.name !== "name") };
+  }
 }
 
-window.customCards = window.customCards || [];
-if (!window.customCards.some((card) => card.type === CARD_TAG)) {
-  window.customCards.push({
+const CARDS = [
+  {
     type: CARD_TAG,
+    element: PowerViewTdbuCard,
     name: "PowerView Top-Down/Bottom-Up",
     description:
       "Control both rails of a Hunter Douglas PowerView top-down/bottom-up shade by dragging them in a window drawing.",
-    preview: true,
-    documentationURL: "https://github.com/patman15/hdpv_ble",
-  });
+  },
+  {
+    type: CONTROLS_CARD_TAG,
+    element: PowerViewTdbuControlsCard,
+    name: "PowerView Top-Down/Bottom-Up with controls",
+    description:
+      "The window drawing of a Hunter Douglas PowerView top-down/bottom-up shade plus title, rail positions and raise / stop / lower buttons.",
+  },
+];
+
+window.customCards = window.customCards || [];
+for (const { type, element, name, description } of CARDS) {
+  if (!customElements.get(type)) customElements.define(type, element);
+  if (!window.customCards.some((card) => card.type === type)) {
+    window.customCards.push({
+      type,
+      name,
+      description,
+      preview: true,
+      documentationURL: "https://github.com/patman15/hdpv_ble",
+    });
+  }
 }

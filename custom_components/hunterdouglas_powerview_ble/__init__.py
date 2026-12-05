@@ -35,10 +35,18 @@ type ConfigEntryType = ConfigEntry[PVCoordinator]
 async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
     """Serve the bundled dashboard card and load it in the frontend."""
     integration = await async_get_integration(hass, DOMAIN)
+    www: Final = Path(__file__).parent / "www"
     await hass.http.async_register_static_paths(
-        [StaticPathConfig(URL_BASE, str(Path(__file__).parent / "www"), False)]
+        [StaticPathConfig(URL_BASE, str(www), False)]
     )
-    add_extra_js_url(hass, f"{URL_BASE}/{CARD_FILENAME}?v={integration.version}")
+    # the modification time makes the URL change whenever the card file is
+    # replaced, so browsers load the new card instead of a cached copy
+    mtime: Final[int] = await hass.async_add_executor_job(
+        lambda: int((www / CARD_FILENAME).stat().st_mtime)
+    )
+    add_extra_js_url(
+        hass, f"{URL_BASE}/{CARD_FILENAME}?v={integration.version}-{mtime}"
+    )
     LOGGER.debug("Registered frontend module %s/%s", URL_BASE, CARD_FILENAME)
     return True
 
